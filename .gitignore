@@ -11,3 +11,4 @@ rkdeveloptool
 rkdeveloptool*bz2
 afptool
 img_unpack
+build_version.h

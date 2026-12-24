@@ -8,6 +8,7 @@
 #include   <unistd.h>
 #include   <dirent.h>
 #include "config.h"
+#include "build_version.h"
 #include "DefineHeader.h"
 #include "gpt.h"
 #include "RKLog.h"
@@ -3121,7 +3122,7 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 		usage();
 		return true;
 	} else if((strcmp(strCmd.c_str(), "-V") == 0) || (strcmp(strCmd.c_str(), "--VERSION") == 0)) {
-		printf("rkdeveloptool ver %s\r\n", PACKAGE_VERSION);
+		printf("rkdeveloptool ver %s\r\n", PACKAGE_VERSION "-" BUILD_VERSION);
 		return true;
 	} else if (strcmp(strCmd.c_str(), "PACK") == 0) {//pack boot loader
 		mergeBoot();
