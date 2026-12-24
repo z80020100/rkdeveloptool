@@ -69,6 +69,16 @@ The default build links `libusb-1.0` and `libcrypto` dynamically. This command l
 
 On macOS the static binaries run without Homebrew.
 
+`-v` prints the version of each binary with the commit of this repo and the build date:
+
+```
+rkdeveloptool ver 1.32-e3c06a9-20261224
+afptool version: 6-Jan-2016-e3c06a9-20261224
+img_unpack version: e3c06a9-20261224
+```
+
+`-dirty` after the commit means that the build includes uncommitted changes. A `make dist` tarball keeps the commit that it was made from.
+
 ## Usage
 
 Run `./rkdeveloptool -h` for the full command list.

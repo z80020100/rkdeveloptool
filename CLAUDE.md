@@ -72,6 +72,7 @@ It detects device state (Maskrom / Loader / ADB), routes through Maskrom for a c
 ├── 99-rk-rockusb.rules        # udev rules for Rockchip USB vendor/product IDs
 ├── parameter_gpt.txt          # sample GPT parameter file (RK3399)
 ├── build.sh / init.sh / autogen.sh / flash.sh
+├── build-version.sh           # writes the commit to build_version.h in each make
 ├── configure.ac / Makefile.am # autotools entry points
 ├── CMakeLists.txt             # CMake build of rkdeveloptool only (finds libusb with pkg-config)
 ├── README.md                  # human-facing project README
