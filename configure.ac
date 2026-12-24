@@ -107,6 +107,6 @@ if test "x$enable_static" = "xyes"; then
 	OPENSSL_CRYPTO_LIBS=$rkd_static_libs
 fi
 
-AC_CONFIG_FILES([Makefile])
+AC_CONFIG_FILES([Makefile cfg/Makefile])
 
 AC_OUTPUT

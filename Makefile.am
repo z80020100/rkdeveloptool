@@ -15,14 +15,16 @@ rkdeveloptool_SOURCES = main.cpp \
 	RKImage.cpp RKImage.h \
 	RKLog.cpp RKLog.h \
 	RKScan.cpp RKScan.h \
-	gpt.h
+	gpt.h boot_merger.h
 rkdeveloptool_LDADD = $(LIBUSB1_LIBS)
 
-afptool_SOURCES  = rockchip-tool/afptool.cpp
+afptool_SOURCES  = rockchip-tool/afptool.cpp \
+	rockchip-tool/rkafp.h rockchip-tool/rkcrc.h rockchip-tool/rkrom.h
 afptool_CPPFLAGS = $(AM_CPPFLAGS) -Wno-error -Wno-unused-result -I$(top_srcdir)/rockchip-tool
 afptool_CXXFLAGS = -std=gnu++11
 
-img_unpack_SOURCES  = rockchip-tool/img_unpack.cpp
+img_unpack_SOURCES  = rockchip-tool/img_unpack.cpp \
+	rockchip-tool/md5.h rockchip-tool/rkrom.h
 img_unpack_CPPFLAGS = $(AM_CPPFLAGS) -Wno-error -Wno-unused-result -DUSE_OPENSSL $(OPENSSL_CRYPTO_CFLAGS) -I$(top_srcdir)/rockchip-tool
 img_unpack_CXXFLAGS = -std=gnu++11
 img_unpack_LDADD    = $(OPENSSL_CRYPTO_LIBS)
