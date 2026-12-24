@@ -3100,6 +3100,18 @@ void list_device(CRKScan *pScan)
 }
 
 
+bool parse_sector(const char *pszText, UINT &uiSector)
+{
+	char *pszEnd;
+	unsigned long long ullValue;
+
+	ullValue = strtoull(pszText, &pszEnd, 0);
+	if (!isdigit((unsigned char)pszText[0]) || *pszEnd || ullValue > 0xFFFFFFFF)
+		return false;
+	uiSector = (UINT)ullValue;
+	return true;
+}
+
 bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocationID)
 {
 	string strCmd;
@@ -3267,9 +3279,7 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 	} else if(strcmp(strCmd.c_str(), "WL") == 0) {
 		if (argc == 4) {
 			UINT uiBegin;
-			char *pszEnd;
-			uiBegin = strtoul(argv[2], &pszEnd, 0);
-			if (*pszEnd)
+			if (!parse_sector(argv[2], uiBegin))
 				printf("Begin is invalid, please check!\r\n");
 			else {
 				if (is_sparse_image(argv[3]))
@@ -3337,17 +3347,14 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 		} else
 			printf("Parameter of [WLX] command is invalid, please check help!\r\n");
 	} else if (strcmp(strCmd.c_str(), "RL") == 0) {//Read LBA
-		char *pszEnd;
 		UINT uiBegin, uiLen;
 		if (argc != 5)
 			printf("Parameter of [RL] command is invalid, please check help!\r\n");
 		else {
-			uiBegin = strtoul(argv[2], &pszEnd, 0);
-			if (*pszEnd)
+			if (!parse_sector(argv[2], uiBegin))
 				printf("Begin is invalid, please check!\r\n");
 			else {
-				uiLen = strtoul(argv[3], &pszEnd, 0);
-				if (*pszEnd)
+				if (!parse_sector(argv[3], uiLen))
 					printf("Len is invalid, please check!\r\n");
 				else {
 					bSuccess = read_lba(dev, uiBegin, uiLen, argv[4]);
