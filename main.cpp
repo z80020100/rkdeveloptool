@@ -429,11 +429,12 @@ bool parse_parameter_file(char *pParamFile, PARAM_ITEM_VECTOR &vecItem, CONFIG_I
 	iFileSize = ftell(file);
 	fseek(file, 0, SEEK_SET);
 	char *pParamBuf = NULL;
-	pParamBuf = new char[iFileSize];
+	pParamBuf = new char[iFileSize + 1];
 	if (!pParamBuf) {
 		fclose(file);
 		return false;
 	}
+	memset(pParamBuf, 0, iFileSize + 1);
 	int iRead;
 	iRead = fread(pParamBuf, 1, iFileSize, file);
 	if (iRead != iFileSize) {
