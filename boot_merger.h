@@ -47,6 +47,7 @@ typedef char line_t[MAX_LINE_LEN];
 #define SEC_472             "[CODE472_OPTION]"
 #define SEC_LOADER          "[LOADER_OPTION]"
 #define SEC_OUT             "[OUTPUT]"
+#define SEC_FLAG            "[FLAG]"
 
 #define OPT_NAME            "NAME"
 #define OPT_MAJOR           "MAJOR"
@@ -57,6 +58,8 @@ typedef char line_t[MAX_LINE_LEN];
 #define OPT_SLEEP           "Sleep"
 #define OPT_LOADER_NAME     "LOADER"
 #define OPT_OUT_PATH        "PATH"
+#define OPT_471_RC4_OFF     "471_RC4_OFF"
+#define OPT_RC4_OFF         "RC4_OFF"
 
 typedef struct {
 	char       name[MAX_LINE_LEN];
@@ -76,6 +79,8 @@ typedef struct {
 	int         loaderNum;
 	name_entry* loader;
 	char        outPath[MAX_LINE_LEN];
+	bool        code471Rc4Off;
+	bool        rc4Off;
 } options;
 
 
@@ -138,7 +143,8 @@ typedef struct {
 	uint8_t         loaderSize;
 	uint8_t         signFlag;
 	uint8_t         rc4Flag;
-	uint8_t         reserved[BOOT_RESERVED_SIZE];
+	uint8_t         code471Rc4Off;
+	uint8_t         reserved[BOOT_RESERVED_SIZE - 1];
 } rk_boot_header;
 
 typedef struct {

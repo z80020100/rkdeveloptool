@@ -260,10 +260,11 @@ unsigned short CRC_16(unsigned char* aData, UINT aSize)
     return nAccum;
 }
 
-void P_RC4(unsigned char* buf, unsigned short len)
+void P_RC4(unsigned char* buf, unsigned int len)
 {
 	unsigned char S[256],K[256],temp;
-	unsigned short i,j,t,x;
+	unsigned short i,j,t;
+	unsigned int x;
 	unsigned char key[16]={124,78,3,4,85,5,9,7,45,44,123,56,23,13,23,17};
 
 	j = 0;
