@@ -357,7 +357,8 @@ coordinator_loop() {
             status_file="$LOG_DIR/flash-${loc}.status"
             if [ -r "$status_file" ]; then
                 line=$(cat "$status_file" 2>/dev/null)
-                mtime=$(stat -f %m "$status_file" 2>/dev/null || stat -c %Y "$status_file" 2>/dev/null || echo "$now")
+                # Try 'stat -c' first because GNU 'stat -f' prints to stdout before it fails.
+                mtime=$(stat -c %Y "$status_file" 2>/dev/null || stat -f %m "$status_file" 2>/dev/null || echo "$now")
                 elapsed=$((now - mtime))
                 progress=$(log_tail_progress "$LOG_DIR/flash-${loc}.log")
                 if [ -n "$progress" ] && [ "$line" != "OK" ] && [ "${line#FAIL}" = "$line" ]; then
