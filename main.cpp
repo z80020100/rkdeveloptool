@@ -2582,7 +2582,10 @@ bool read_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiLen, char *szFile)
 				iTotalRead += iRead;
 
 				if(szFile) {
-					fwrite(pBuf, 1, iRead * nSectorSize, file);
+					if (fwrite(pBuf, nSectorSize, iRead, file) != iRead || fflush(file)) {
+						printf("Read LBA failed, err=%d, can't write file: %s\r\n", errno, szFile);
+						goto Exit_ReadLBA;
+					}
 					if (bFirst){
 						if (iTotalRead >= 1024)
 							printf("Read LBA to file (%d%%)\r\n", (iTotalRead / 1024) * 100 / ((uiLen + iTotalRead) / 1024));
@@ -2957,6 +2960,10 @@ bool write_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, char *szFile)
 		while(iTotalWrite < iFileSize) {
 			memset(pBuf, 0, nSectorSize * DEFAULT_RW_LBA);
 			iWrite = iRead= fread(pBuf, 1, nSectorSize * DEFAULT_RW_LBA, file);
+			if (iRead == 0 || ferror(file)) {
+				printf("Write LBA failed, err=%d, can't read file: %s\r\n", errno, szFile);
+				goto Exit_WriteLBA;
+			}
 			uiLen = ((iWrite % 512) == 0) ? (iWrite / 512) : (iWrite / 512 + 1);
 			iRet = pComm->RKU_WriteLBA( uiBegin, uiLen, pBuf);
 			if(ERR_SUCCESS == iRet) {
