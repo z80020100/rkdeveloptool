@@ -20,7 +20,14 @@ This fork ([`z80020100/rkdeveloptool`](https://github.com/z80020100/rkdeveloptoo
 Debian / Ubuntu:
 
 ```bash
-sudo apt-get install libudev-dev libusb-1.0-0-dev dh-autoreconf
+sudo apt-get install libudev-dev libusb-1.0-0-dev dh-autoreconf build-essential git libssl-dev pkg-config
+```
+
+Additional packages for a static build on Debian / Ubuntu:
+
+```bash
+sudo apt-get install zlib1g-dev libzstd-dev
+sudo apt-get install libjitterentropy3-dev    # also needed on Ubuntu 26.04
 ```
 
 macOS (Homebrew):
@@ -53,6 +60,14 @@ Step-by-step equivalent:
 ./configure
 make
 ```
+
+The default build links `libusb-1.0` and `libcrypto` dynamically. This command links them statically:
+
+```bash
+./build.sh --enable-static
+```
+
+On macOS the static binaries run without Homebrew.
 
 ## Usage
 
@@ -91,17 +106,17 @@ sudo udevadm control --reload-rules
 
 ## Troubleshooting
 
-If `./configure` fails with:
+If `./autogen.sh` fails with:
 
 ```
-./configure: line 4269: syntax error near unexpected token `LIBUSB1,libusb-1.0'
-./configure: line 4269: `PKG_CHECK_MODULES(LIBUSB1,libusb-1.0)'
+error: The pkg-config macros are missing. Install pkg-config. Then run ./autogen.sh again.
 ```
 
-install `pkg-config` and `libusb-1.0` development headers:
+install `pkg-config` and then run `./autogen.sh` again:
 
 ```bash
-sudo apt-get install pkg-config libusb-1.0-0-dev
+sudo apt-get install pkg-config
+./autogen.sh
 ```
 
 ## License
