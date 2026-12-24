@@ -7,6 +7,7 @@
 
 #include   <unistd.h>
 #include   <dirent.h>
+#include   <random>
 #include "config.h"
 #include "build_version.h"
 #include "DefineHeader.h"
@@ -505,13 +506,14 @@ void gen_rand_uuid(unsigned char *uuid_bin)
 	efi_guid_t id;
 	unsigned int *ptr = (unsigned int *)&id;
 	unsigned int i;
+	random_device rd;
 
 	/* Set all fields randomly */
 	for (i = 0; i < sizeof(id) / sizeof(*ptr); i++)
-		*(ptr + i) = cpu_to_be32(rand());
+		*(ptr + i) = rd();
 
 	id.uuid.time_hi_and_version = (id.uuid.time_hi_and_version & 0x0FFF) | 0x4000;
-	id.uuid.clock_seq_hi_and_reserved = id.uuid.clock_seq_hi_and_reserved | 0x80;
+	id.uuid.clock_seq_hi_and_reserved = (id.uuid.clock_seq_hi_and_reserved & 0x3F) | 0x80;
 
 	memcpy(uuid_bin, id.raw, sizeof(id));
 }
