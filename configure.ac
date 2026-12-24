@@ -31,6 +31,8 @@ case "$host_os" in
 esac
 
 
+m4_ifndef([PKG_CHECK_MODULES],
+	[m4_fatal([The pkg-config macros are missing. Install pkg-config. Then run ./autogen.sh again.])])
 PKG_CHECK_MODULES(LIBUSB1,libusb-1.0)
 PKG_CHECK_MODULES(OPENSSL_CRYPTO, libcrypto)
 
