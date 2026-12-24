@@ -1666,8 +1666,10 @@ bool mergeBoot(void) {
 
 	printf("Writing crc...\n");
 	crc = getCrc(gOpts.outPath);
-	if (!fwrite(&crc, sizeof(crc), 1, outFile))
+	if (!fwrite(&crc, sizeof(crc), 1, outFile) || fflush(outFile) || ferror(outFile)) {
+		printf("Writing output file (%s) failed\n", gOpts.outPath);
 		goto end;
+	}
 	printf("Done.\n");
 	ret = true;
 end:
@@ -1709,7 +1711,7 @@ static bool unpackEntry(rk_boot_entry* entry, const char* name,
 	} else {
 		P_RC4(gBuf, size);
 	}
-	if (!fwrite(gBuf, size, 1, outFile))
+	if (!fwrite(gBuf, size, 1, outFile) || fflush(outFile))
 		goto end;
 	ret = true;
 end:
@@ -3020,18 +3022,18 @@ void split_item(STRING_VECTOR &vecItems, char *pszItems)
 	}
 }
 
-void tag_spl(char *tag, char *spl)
+bool tag_spl(char *tag, char *spl)
 {
 	FILE *file = NULL;
 	int len;
 
 	if(!tag || !spl)
-		return;
+		return false;
 	len = strlen(tag);
 	printf("tag len=%d\n",len);
 	file = fopen(spl, "rb");
 	if( !file ){
-		return;
+		return false;
 	}
 	int iFileSize;
 	fseek(file, 0, SEEK_END);
@@ -3041,7 +3043,7 @@ void tag_spl(char *tag, char *spl)
 	Buf = new char[iFileSize + len + 1];
 	if (!Buf){
 		fclose(file);
-		return;
+		return false;
 	}
 	memset(Buf, 0, iFileSize + 1);
 	memcpy(Buf, tag, len);
@@ -3050,7 +3052,7 @@ void tag_spl(char *tag, char *spl)
 	if (iRead != iFileSize){
 		fclose(file);
 		delete []Buf;
-		return;
+		return false;
 	}
 	fclose(file);
 
@@ -3065,14 +3067,15 @@ void tag_spl(char *tag, char *spl)
 	if( !file ){
 		delete []taggedspl;
 		delete []Buf;
-		return;
+		return false;
 	}
-	fwrite(Buf, 1, iFileSize+len, file);
+	bool bSuccess = fwrite(Buf, iFileSize+strlen(tag), 1, file) == 1 && fflush(file) == 0;
 	fclose(file);
 	delete []taggedspl;
 	delete []Buf;
-	printf("done\n");
-	return;
+	if (bSuccess)
+		printf("done\n");
+	return bSuccess;
 }
 void list_device(CRKScan *pScan)
 {
@@ -3125,22 +3128,27 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 		printf("rkdeveloptool ver %s\r\n", PACKAGE_VERSION "-" BUILD_VERSION);
 		return true;
 	} else if (strcmp(strCmd.c_str(), "PACK") == 0) {//pack boot loader
-		mergeBoot();
-		return true;
+		return mergeBoot();
 	} else if (strcmp(strCmd.c_str(), "UNPACK") == 0) {//unpack boot loader
-		string strLoader = argv[2];
-		unpackBoot((char*)strLoader.c_str());
-		return true;
+		if (argc != 3) {
+			printf("Parameter of [UNPACK] command is invalid, please check help!\r\n");
+			return false;
+		}
+		return unpackBoot(argv[2]);
 	} else if (strcmp(strCmd.c_str(), "TAGSPL") == 0) {//tag u-boot spl
 		if (argc == 4) {
 			string tag = argv[2];
 			string spl = argv[3];
 			printf("tag %s to %s\n", tag.c_str(), spl.c_str());
-			tag_spl((char*)tag.c_str(), (char*)spl.c_str());
+			if (!tag_spl((char*)tag.c_str(), (char*)spl.c_str())) {
+				printf("tagspl: tagging %s failed\n", spl.c_str());
+				return false;
+			}
 			return true;
 		}
 		printf("tagspl: parameter error\n");
 		usage();
+		return false;
 	}
 	cnt = pScan->Search(RKUSB_MASKROM | RKUSB_LOADER);
 	if(strcmp(strCmd.c_str(), "LD") == 0) {
