@@ -3313,8 +3313,12 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 			bRet = read_gpt(dev, master_gpt);
 			if (bRet) {
 				bRet = get_lba_from_gpt(master_gpt, argv[2], &lba, &lba_end);
-				if (bRet && !check_image_size(argv[3], (u32)(lba_end - lba + 1)))
-					return false;
+				if (bRet) {
+					gpt_header *gptHead = (gpt_header *)(master_gpt + SECTOR_SIZE);
+					u64 last_lba = (lba_end == 0xFFFFFFFF) ? le64_to_cpu(gptHead->last_usable_lba) : lba_end;
+					if (!check_image_size(argv[3], (u32)(last_lba - lba + 1)))
+						return false;
+				}
 				if (bRet) {
 					if (is_sparse_image(argv[3]))
 						bSuccess = write_sparse_lba(dev, (u32)lba, (u32)(lba_end - lba + 1), argv[3]);
