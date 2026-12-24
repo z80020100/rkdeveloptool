@@ -1009,7 +1009,13 @@ options gOpts;
 
 char gSubfix[MAX_LINE_LEN] = OUT_SUBFIX;
 char* gConfigPath;
-uint8_t gBuf[MAX_MERGE_SIZE];
+uint8_t* gBuf;
+
+static bool allocBuf(size_t size) {
+	free(gBuf);
+	gBuf = (uint8_t*)calloc(size, 1);
+	return gBuf != NULL;
+}
 
 static inline void fixPath(char* path) {
 	int i, len = strlen(path);
@@ -1455,11 +1461,8 @@ static bool writeFile(FILE* outFile, const char* path, bool fix) {
 		uint32_t tmp = fixSize % ENTRY_ALIGN;
 		tmp = tmp ? (ENTRY_ALIGN - tmp): 0;
 		fixSize +=tmp;
-		memset(gBuf, 0, fixSize);
-	} else {
-		memset(gBuf, 0, size+ENTRY_ALIGN);
 	}
-	if (!fread(gBuf, size, 1, inFile))
+	if (!allocBuf((size_t)size + ENTRY_ALIGN) || !fread(gBuf, size, 1, inFile))
 		goto end;
 
 	if (fix) {
@@ -1606,7 +1609,7 @@ static inline uint32_t getCrc(const char* path) {
 	getFileSize(path, &size);
 	if (!file)
 		goto end;
-	if (!fread(gBuf, size, 1, file))
+	if (!allocBuf(size) || !fread(gBuf, size, 1, file))
 		goto end;
 	crc = CRC_32(gBuf, size);
 	printf("crc: 0x%08x\n", crc);
@@ -1718,14 +1721,25 @@ static inline void wide2str(const uint16_t* wide, char* str, int len)
 static bool unpackEntry(rk_boot_entry* entry, const char* name,
 		FILE* inFile, bool code471Rc4Off) {
 	bool ret = false;
-	int size, i;
-	FILE* outFile = fopen(name, "wb+");
+	uint32_t size = entry->dataSize, i;
+	struct stat st;
+	FILE* outFile = NULL;
+	if (strpbrk(name, "/\\")) {
+		fprintf(stderr, "entry name is unsafe: %s\n", name);
+		goto end;
+	}
+	if (fstat(fileno(inFile), &st) < 0 ||
+			(uint64_t)entry->dataOffset + size > (uint64_t)st.st_size) {
+		fprintf(stderr, "entry data is outside the loader file: off=%u, size=%u\n",
+				entry->dataOffset, size);
+		goto end;
+	}
+	outFile = fopen(name, "wb+");
 	if (!outFile)
 		goto end;
 	printf("unpacking entry (%s)\n", name);
 	fseek(inFile, entry->dataOffset, SEEK_SET);
-	size = entry->dataSize;
-	if (!fread(gBuf, size, 1, inFile))
+	if (!allocBuf(size) || !fread(gBuf, size, 1, inFile))
 		goto end;
 	if (entry->type == ENTRY_LOADER) {
 		for(i=0; i<size/SMALL_PACKET; i++)

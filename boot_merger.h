@@ -89,7 +89,6 @@ typedef struct {
 #define SMALL_PACKET			512
 
 #define MAX_NAME_LEN            20
-#define MAX_MERGE_SIZE          (1024 << 10)
 
 #define SEC_CHIP_TYPES          "[CHIP_TYPES]"
 
