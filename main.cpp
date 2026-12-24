@@ -3459,6 +3459,9 @@ int main(int argc, char* argv[])
 		delete pScan;
 	if (g_pLogObject)
 		delete g_pLogObject;
+#ifndef __APPLE__
+	// libusb 1.0.27 to 1.0.30 can deadlock here on macOS when a device detaches
 	libusb_exit(NULL);
+#endif
 	return 0;
 }
