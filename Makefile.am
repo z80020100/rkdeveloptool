@@ -29,5 +29,6 @@ img_unpack_CPPFLAGS = $(AM_CPPFLAGS) -Wno-error -Wno-unused-result -DUSE_OPENSSL
 img_unpack_CXXFLAGS = -std=gnu++11
 img_unpack_LDADD    = $(OPENSSL_CRYPTO_LIBS)
 
+# A run with sudo leaves log/ owned by root.
 clean-local::
-	rm -fr log
+	-rm -fr log
