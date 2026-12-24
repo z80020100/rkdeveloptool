@@ -24,7 +24,14 @@ Default branch: `master`. Remote: `git@github.com:z80020100/rkdeveloptool.git`.
 Debian / Ubuntu:
 
 ```bash
-sudo apt-get install libudev-dev libusb-1.0-0-dev dh-autoreconf
+sudo apt-get install libudev-dev libusb-1.0-0-dev dh-autoreconf build-essential git libssl-dev pkg-config
+```
+
+Additional packages for a static build on Debian / Ubuntu:
+
+```bash
+sudo apt-get install zlib1g-dev libzstd-dev
+sudo apt-get install libjitterentropy3-dev    # also needed on Ubuntu 26.04
 ```
 
 macOS (Homebrew):
@@ -36,13 +43,16 @@ brew install autoconf automake pkg-config libusb openssl
 ## Common Commands
 
 ```bash
-./build.sh                # init submodule, autogen, configure, make (one-shot)
-./init.sh                 # git submodule update --init
-./autogen.sh              # autoreconf --force --install
-./configure && make       # standard autotools build
-sudo ./rkdeveloptool ld   # list connected Rockchip devices
-sudo ./flash.sh <path>    # flash an update.img file or unpacked partition dir
+./build.sh                 # init submodule, autogen, configure, make (one-shot)
+./build.sh --enable-static # one-shot build with libusb-1.0 and libcrypto linked statically (default: dynamic)
+./init.sh                  # git submodule update --init
+./autogen.sh               # autoreconf --force --install
+./configure && make        # standard autotools build
+sudo ./rkdeveloptool ld    # list connected Rockchip devices
+sudo ./flash.sh <path>     # flash an update.img file or unpacked partition dir
 ```
+
+On macOS the static binaries run without Homebrew.
 
 `flash.sh <path>` accepts either:
 
@@ -63,7 +73,7 @@ It detects device state (Maskrom / Loader / ADB), routes through Maskrom for a c
 ├── parameter_gpt.txt          # sample GPT parameter file (RK3399)
 ├── build.sh / init.sh / autogen.sh / flash.sh
 ├── configure.ac / Makefile.am # autotools entry points
-├── CMakeLists.txt             # legacy macOS build (Homebrew libusb / libiconv)
+├── CMakeLists.txt             # CMake build of rkdeveloptool only (finds libusb with pkg-config)
 ├── README.md                  # human-facing project README
 └── Readme.txt                 # original upstream usage notes
 ```
