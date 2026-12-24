@@ -111,7 +111,7 @@ typedef struct{
 } STRUCT_RKTIME, *PSTRUCT_RKTIME;
 
 typedef struct{
-	char szItemName[20];
+	char szItemName[64];
 	char szItemValue[256];
 } STRUCT_CONFIG_ITEM, *PSTRUCT_CONFIG_ITEM;
 typedef struct

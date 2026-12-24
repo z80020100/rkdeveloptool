@@ -340,14 +340,26 @@ bool ParseUuidInfo(string &strUuidInfo, string &strName, string &strUUid)
 }
 
 
-bool parse_parameter(char *pParameter, PARAM_ITEM_VECTOR &vecItem, CONFIG_ITEM_VECTOR &vecUuidItem)
+bool add_partition(string &strPartInfo, PARAM_ITEM_VECTOR &vecItem)
+{
+	STRUCT_PARAM_ITEM item;
+	string strPartName;
+
+	if (!ParsePartitionInfo(strPartInfo, strPartName, item.uiItemOffset, item.uiItemSize)
+			|| strPartName.size() >= sizeof(item.szItemName)) {
+		printf("Partition is invalid: %s\r\n", strPartInfo.c_str());
+		return false;
+	}
+	strcpy(item.szItemName, strPartName.c_str());
+	vecItem.push_back(item);
+	return true;
+}
+bool parse_parameter(char *pParameter, PARAM_ITEM_VECTOR &vecItem, CONFIG_ITEM_VECTOR &vecUuidItem, bool bStrict = false)
 {
 	stringstream paramStream(pParameter);
 	bool bRet,bFind = false;
 	string strLine, strPartition, strPartInfo, strPartName, strUUid;
 	string::size_type line_size, pos, posColon, posComma;
-	UINT uiPartOffset, uiPartSize;
-	STRUCT_PARAM_ITEM item;
 	STRUCT_CONFIG_ITEM uuid_item;
 	vecItem.clear();
 	vecUuidItem.clear();
@@ -369,7 +381,7 @@ bool parse_parameter(char *pParameter, PARAM_ITEM_VECTOR &vecItem, CONFIG_ITEM_V
 		if (pos != string::npos) {
 			strPartInfo = strLine.substr(pos+5);
 			bRet = ParseUuidInfo(strPartInfo, strPartName, strUUid);
-			if (bRet) {
+			if (bRet && strPartName.size() < sizeof(uuid_item.szItemName)) {
 				strcpy(uuid_item.szItemName, strPartName.c_str());
 				string_to_uuid(strUUid,uuid_item.szItemValue);
 				vecUuidItem.push_back(uuid_item);
@@ -391,25 +403,15 @@ bool parse_parameter(char *pParameter, PARAM_ITEM_VECTOR &vecItem, CONFIG_ITEM_V
 		posComma = strPartition.find(',', pos);
 		while (posComma != string::npos) {
 			strPartInfo = strPartition.substr(pos, posComma - pos);
-			bRet = ParsePartitionInfo(strPartInfo, strPartName, uiPartOffset, uiPartSize);
-			if (bRet) {
-				strcpy(item.szItemName, strPartName.c_str());
-				item.uiItemOffset = uiPartOffset;
-				item.uiItemSize = uiPartSize;
-				vecItem.push_back(item);
-			}
+			if (!add_partition(strPartInfo, vecItem) && bStrict)
+				return false;
 			pos = posComma + 1;
 			posComma = strPartition.find(',', pos);
 		}
 		strPartInfo = strPartition.substr(pos);
 		if (strPartInfo.size() > 0) {
-			bRet = ParsePartitionInfo(strPartInfo, strPartName, uiPartOffset, uiPartSize);
-			if (bRet) {
-				strcpy(item.szItemName, strPartName.c_str());
-				item.uiItemOffset = uiPartOffset;
-				item.uiItemSize = uiPartSize;
-				vecItem.push_back(item);
-			}
+			if (!add_partition(strPartInfo, vecItem) && bStrict)
+				return false;
 		}
 	}
 	return bFind;
@@ -445,7 +447,7 @@ bool parse_parameter_file(char *pParamFile, PARAM_ITEM_VECTOR &vecItem, CONFIG_I
 	}
 	fclose(file);
 	bool bRet;
-	bRet = parse_parameter(pParamBuf, vecItem, vecUuidItem);
+	bRet = parse_parameter(pParamBuf, vecItem, vecUuidItem, true);
 	delete []pParamBuf;
 	return bRet;
 }
@@ -661,7 +663,7 @@ bool load_gpt_buffer(char *pParamFile, u8 *master, u8 *backup)
 	fclose(file);
 	return true;
 }
-void create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR &vecUuid, u64 diskSectors)
+bool create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR &vecUuid, u64 diskSectors)
 {
 	legacy_mbr *mbr = (legacy_mbr *)gpt;
 	gpt_header *gptHead = (gpt_header *)(gpt + SECTOR_SIZE);
@@ -670,6 +672,13 @@ void create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR 
 	int pos;
 	string strPartName;
 	string::size_type colonPos;
+	u64 startLba, endLba;
+	const u64 firstUsableLba = 34, lastUsableLba = diskSectors - 34;
+
+	if (vecParts.size() > GPT_ENTRY_NUMBERS) {
+		printf("Too many partitions: %u, the maximum is %d\r\n", (u32)vecParts.size(), GPT_ENTRY_NUMBERS);
+		return false;
+	}
 	/*1.protective mbr*/
 	memset(gpt, 0, SECTOR_SIZE);
 	mbr->signature = MSDOS_MBR_SIGNATURE;
@@ -683,8 +692,8 @@ void create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR 
 	gptHead->header_size = cpu_to_le32(sizeof(gpt_header));
 	gptHead->my_lba = cpu_to_le64(1);
 	gptHead->alternate_lba = cpu_to_le64(diskSectors - 1);
-	gptHead->first_usable_lba = cpu_to_le64(34);
-	gptHead->last_usable_lba = cpu_to_le64(diskSectors - 34);
+	gptHead->first_usable_lba = cpu_to_le64(firstUsableLba);
+	gptHead->last_usable_lba = cpu_to_le64(lastUsableLba);
 	gptHead->partition_entry_lba = cpu_to_le64(2);
 	gptHead->num_partition_entries = cpu_to_le32(GPT_ENTRY_NUMBERS);
 	gptHead->sizeof_partition_entry = cpu_to_le32(GPT_ENTRY_SIZE);
@@ -697,8 +706,8 @@ void create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR 
 	for (i = 0; i < vecParts.size(); i++) {
 		gen_rand_uuid(gptEntry->partition_type_guid.raw);
 		gen_rand_uuid(gptEntry->unique_partition_guid.raw);
-		gptEntry->starting_lba = cpu_to_le64(vecParts[i].uiItemOffset);
-		gptEntry->ending_lba = cpu_to_le64(gptEntry->starting_lba + vecParts[i].uiItemSize - 1);
+		startLba = vecParts[i].uiItemOffset;
+		endLba = (vecParts[i].uiItemSize == 0xFFFFFFFF) ? lastUsableLba : startLba + vecParts[i].uiItemSize - 1;
 		gptEntry->attributes.raw = 0;
 		strPartName = vecParts[i].szItemName;
 		colonPos = strPartName.find_first_of(':');
@@ -706,10 +715,27 @@ void create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR 
 			if (strPartName.find("bootable") != string::npos)
 				gptEntry->attributes.raw = PART_PROPERTY_BOOTABLE;
 			if (strPartName.find("grow") != string::npos)
-				gptEntry->ending_lba = cpu_to_le64(diskSectors - 34);
+				endLba = lastUsableLba;
 			strPartName = strPartName.substr(0, colonPos);
 			vecParts[i].szItemName[strPartName.size()] = 0;
 		}
+		if (strPartName.size() >= PARTNAME_SZ / sizeof(u16)) {
+			printf("Partition name is too long: %s\r\n", strPartName.c_str());
+			return false;
+		}
+		if (startLba < firstUsableLba || endLba < startLba || endLba > lastUsableLba) {
+			printf("Partition range is invalid for this disk: %s\r\n", strPartName.c_str());
+			return false;
+		}
+		for (j = 0; j < i; j++) {
+			const gpt_entry *otherEntry = gptEntry - i + j;
+			if (startLba <= le64_to_cpu(otherEntry->ending_lba) && endLba >= le64_to_cpu(otherEntry->starting_lba)) {
+				printf("Partitions overlap: %s and %s\r\n", vecParts[j].szItemName, strPartName.c_str());
+				return false;
+			}
+		}
+		gptEntry->starting_lba = cpu_to_le64(startLba);
+		gptEntry->ending_lba = cpu_to_le64(endLba);
 		for (j = 0; j < strlen(vecParts[i].szItemName); j++)
 			gptEntry->partition_name[j] = vecParts[i].szItemName[j];
 		if ((pos = find_config_item(vecUuid, vecParts[i].szItemName)) != -1)
@@ -719,7 +745,7 @@ void create_gpt_buffer(u8 *gpt, PARAM_ITEM_VECTOR &vecParts, CONFIG_ITEM_VECTOR 
 
 	gptHead->partition_entry_array_crc32 = cpu_to_le32(crc32_le(0, gpt + 2 * SECTOR_SIZE, GPT_ENTRY_SIZE * GPT_ENTRY_NUMBERS));
 	gptHead->header_crc32 = cpu_to_le32(crc32_le(0, gpt + SECTOR_SIZE, sizeof(gpt_header)));
-
+	return true;
 }
 bool MakeSector0(PBYTE pSector, USHORT usFlashDataSec, USHORT usFlashBootSec, bool rc4Flag)
 {
@@ -924,6 +950,7 @@ bool write_gpt(STRUCT_RKDEVICE_DESC &dev, char *szParameter)
 {
 	u8 flash_info[SECTOR_SIZE], master_gpt[34 * SECTOR_SIZE], backup_gpt[33 * SECTOR_SIZE];
 	u32 total_size_sector;
+	const char *pszSuffix;
 	CRKComm *pComm = NULL;
 	PARAM_ITEM_VECTOR vecItems;
 	CONFIG_ITEM_VECTOR vecUuid;
@@ -951,7 +978,8 @@ bool write_gpt(STRUCT_RKDEVICE_DESC &dev, char *szParameter)
 		return bSuccess;
 	}
 	total_size_sector = *(u32 *)flash_info;
-	if (strstr(szParameter, ".img")) {
+	pszSuffix = strrchr(szParameter, '.');
+	if (pszSuffix && strcmp(pszSuffix, ".img") == 0) {
 		if (!load_gpt_buffer(szParameter, master_gpt, backup_gpt)) {
 			ERROR_COLOR_ATTR;
 			printf("Loading partition image failed!");
@@ -971,7 +999,13 @@ bool write_gpt(STRUCT_RKDEVICE_DESC &dev, char *szParameter)
 			return bSuccess;
 		}
 		//3.generate gpt info
-		create_gpt_buffer(master_gpt, vecItems, vecUuid, total_size_sector);
+		if (!create_gpt_buffer(master_gpt, vecItems, vecUuid, total_size_sector)) {
+			ERROR_COLOR_ATTR;
+			printf("Generating gpt failed!");
+			NORMAL_COLOR_ATTR;
+			printf("\r\n");
+			return bSuccess;
+		}
 		memcpy(backup_gpt, master_gpt + 2* SECTOR_SIZE, 32 * SECTOR_SIZE);
 		memcpy(backup_gpt + 32 * SECTOR_SIZE, master_gpt + SECTOR_SIZE, SECTOR_SIZE);
 		prepare_gpt_backup(master_gpt, backup_gpt);
