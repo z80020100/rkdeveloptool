@@ -7,8 +7,10 @@ autom4te.cache
 config.log
 config.status
 configure
+configure~
 rkdeveloptool
 rkdeveloptool*bz2
 afptool
 img_unpack
 build_version.h
+log/
