@@ -2759,15 +2759,41 @@ bool EatSparseData(FILE *file, PBYTE pBuf, DWORD dwSize)
 bool get_sparse_write_size(FILE *file, const sparse_header &header, u64 &iWriteSize)
 {
 	chunk_header chunk;
-	off_t iDataPos = ftello(file);
+	off_t iDataPos = ftello(file), iDataEnd;
+	u64 uiChunkSize, uiDataSize, uiTotalBlocks = 0;
 	iWriteSize = 0;
+	if (header.blk_sz == 0 || header.blk_sz % SECTOR_SIZE != 0)
+		return false;
 	for (UINT i = 0; i < header.total_chunks; i++) {
 		if (!EatSparseChunk(file, chunk))
 			return false;
-		if (chunk.chunk_type == CHUNK_TYPE_RAW || chunk.chunk_type == CHUNK_TYPE_FILL)
-			iWriteSize += (u64)chunk.chunk_sz * header.blk_sz;
-		fseeko(file, chunk.total_sz - sizeof(chunk_header), SEEK_CUR);
+		uiChunkSize = (u64)chunk.chunk_sz * header.blk_sz;
+		switch (chunk.chunk_type) {
+		case CHUNK_TYPE_RAW:
+			uiDataSize = uiChunkSize;
+			iWriteSize += uiChunkSize;
+			break;
+		case CHUNK_TYPE_FILL:
+			uiDataSize = 4;
+			iWriteSize += uiChunkSize;
+			break;
+		case CHUNK_TYPE_DONT_CARE:
+			uiDataSize = 0;
+			break;
+		case CHUNK_TYPE_CRC32:
+			uiDataSize = 4;
+			break;
+		default:
+			return false;
+		}
+		if (chunk.total_sz != sizeof(chunk_header) + uiDataSize)
+			return false;
+		uiTotalBlocks += chunk.chunk_sz;
+		fseeko(file, uiDataSize, SEEK_CUR);
 	}
+	iDataEnd = ftello(file);
+	if (uiTotalBlocks != header.total_blks || fseeko(file, 0, SEEK_END) != 0 || iDataEnd > ftello(file))
+		return false;
 	return fseeko(file, iDataPos, SEEK_SET) == 0;
 }
 
@@ -2806,6 +2832,7 @@ bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char
 		}
 		iFileSize = header.blk_sz * (u64)header.total_blks;
 		if (!get_sparse_write_size(file, header, iWriteSize)) {
+			printf("%s failed, invalid sparse image: %s\r\n", __func__, szFile);
 			goto Exit_WriteSparseLBA;
 		}
 		iTotalWrite = 0;
