@@ -2755,6 +2755,21 @@ bool EatSparseData(FILE *file, PBYTE pBuf, DWORD dwSize)
 	return true;
 }
 
+bool get_sparse_write_size(FILE *file, const sparse_header &header, u64 &iWriteSize)
+{
+	chunk_header chunk;
+	off_t iDataPos = ftello(file);
+	iWriteSize = 0;
+	for (UINT i = 0; i < header.total_chunks; i++) {
+		if (!EatSparseChunk(file, chunk))
+			return false;
+		if (chunk.chunk_type == CHUNK_TYPE_RAW || chunk.chunk_type == CHUNK_TYPE_FILL)
+			iWriteSize += (u64)chunk.chunk_sz * header.blk_sz;
+		fseeko(file, chunk.total_sz - sizeof(chunk_header), SEEK_CUR);
+	}
+	return fseeko(file, iDataPos, SEEK_SET) == 0;
+}
+
 bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char *szFile)
 {
 	if (!check_device_type(dev, RKUSB_LOADER | RKUSB_MASKROM))
@@ -2763,7 +2778,7 @@ bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char
 	FILE *file = NULL;
 	bool bRet, bSuccess = false, bFirst = true;
 	int iRet;
-	u64 iTotalWrite = 0, iFileSize = 0,dwChunkDataSize;
+	u64 iTotalWrite = 0, iFileSize = 0, iWriteSize = 0, dwChunkDataSize;
 	UINT iRead = 0, uiTransferSec, curChunk, i;
 	UINT dwMaxReadWriteBytes, dwTransferBytes, dwFillByte, dwCrc;
 	BYTE pBuf[SECTOR_SIZE * DEFAULT_RW_LBA];
@@ -2789,6 +2804,9 @@ bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char
 			goto Exit_WriteSparseLBA;
 		}
 		iFileSize = header.blk_sz * (u64)header.total_blks;
+		if (!get_sparse_write_size(file, header, iWriteSize)) {
+			goto Exit_WriteSparseLBA;
+		}
 		iTotalWrite = 0;
 		curChunk = 0;
 		if (uiSize==(u32)-1)
@@ -2832,14 +2850,14 @@ bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char
 					}
 					if (bFirst) {
 						if (iTotalWrite >= 1024)
-							printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iFileSize / 1024));
+							printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iWriteSize / 1024));
 						else
-							printf("Write LBA from file (%lld%%)\r\n", iTotalWrite * 100 / iFileSize);
+							printf("Write LBA from file (%lld%%)\r\n", iTotalWrite * 100 / iWriteSize);
 						bFirst = false;
 					} else {
 						CURSOR_MOVEUP_LINE(1);
 						CURSOR_DEL_LINE;
-						printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iFileSize / 1024));
+						printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iWriteSize / 1024));
 					}
 				}
 				break;
@@ -2873,33 +2891,21 @@ bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char
 					}
 					if (bFirst) {
 						if (iTotalWrite >= 1024)
-							printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iFileSize / 1024));
+							printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iWriteSize / 1024));
 						else
-							printf("Write LBA from file (%lld%%)\r\n", iTotalWrite * 100 / iFileSize);
+							printf("Write LBA from file (%lld%%)\r\n", iTotalWrite * 100 / iWriteSize);
 						bFirst = false;
 					} else {
 						CURSOR_MOVEUP_LINE(1);
 						CURSOR_DEL_LINE;
-						printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iFileSize / 1024));
+						printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iWriteSize / 1024));
 					}
 				}
 				break;
 			case CHUNK_TYPE_DONT_CARE:
 				dwChunkDataSize = (u64)chunk.chunk_sz * header.blk_sz;
-				iTotalWrite += dwChunkDataSize;
 				uiTransferSec = ((dwChunkDataSize % SECTOR_SIZE == 0) ? (dwChunkDataSize / SECTOR_SIZE) : (dwChunkDataSize / SECTOR_SIZE + 1));
 				uiBegin += uiTransferSec;
-				if (bFirst) {
-					if (iTotalWrite >= 1024)
-						printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iFileSize / 1024));
-					else
-						printf("Write LBA from file (%lld%%)\r\n", iTotalWrite * 100 / iFileSize);
-					bFirst = false;
-				} else {
-					CURSOR_MOVEUP_LINE(1);
-					CURSOR_DEL_LINE;
-					printf("Write LBA from file (%lld%%)\r\n", (iTotalWrite / 1024) * 100 / (iFileSize / 1024));
-				}
 				break;
 			case CHUNK_TYPE_CRC32:
 				EatSparseData(file,(PBYTE)&dwCrc,4);
@@ -3375,6 +3381,8 @@ int main(int argc, char* argv[])
 	struct stat statBuf;
 	UINT uiSelectedLocationID = 0;
 
+	// Keep progress live when stdout is a file or a pipe
+	setvbuf(stdout, NULL, _IOLBF, BUFSIZ);
 	g_ConfigItemVec.clear();
 
 	if (argc >= 3 && strcmp(argv[1], "-l") == 0) {

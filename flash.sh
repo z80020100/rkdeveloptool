@@ -319,15 +319,15 @@ flash_one() {
 }
 
 # Strip rkdeveloptool's in-place ANSI repaint and CRs from a log tail and
-# return the most recent progress line: "(NN%)" for wlx and "current XK" for
-# db / ul / erase variants.
+# return the current step's most recent progress line: "(NN%)" for wlx and
+# "current XK" for db / ul / erase variants.
 log_tail_progress() {
     local log_file="$1"
     [ -r "$log_file" ] || return 0
     tail -c 4096 "$log_file" 2>/dev/null |
         tr -d '\r\033' |
         sed -E 's/\[[0-9;]*[A-Za-z]//g' |
-        awk '/\([0-9]+%\)|current [0-9]+K/ { last = $0 } END { if (last) print last }'
+        awk '/^(Writing|Step) / { last = "" } /\([0-9]+%\)|current [0-9]+K/ { last = $0 } END { if (last) print last }'
 }
 
 # Repaint LOC_COUNT fixed terminal lines in place by reading each device's
