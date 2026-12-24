@@ -500,6 +500,28 @@ bool is_ubifs_image(char *szImage)
 	}
 	return true;
 }
+bool check_image_size(char *szImage, u32 uiPartSize)
+{
+	FILE *file = NULL;
+	sparse_header head;
+	u64 iImageSize;
+	file = fopen(szImage, "rb");
+	if( !file ) {
+		printf("Checking image size failed, err=%d, can't open file: %s\r\n", errno, szImage);
+		return false;
+	}
+	fseeko(file, 0, SEEK_END);
+	iImageSize = ftello(file);
+	fseeko(file, 0, SEEK_SET);
+	if (is_sparse_image(szImage) && fread(&head, sizeof(head), 1, file) == 1)
+		iImageSize = (u64)head.total_blks * head.blk_sz;
+	fclose(file);
+	if (BYTE2SECTOR(iImageSize) > uiPartSize) {
+		printf("Image is larger than the partition: %s\r\n", szImage);
+		return false;
+	}
+	return true;
+}
 void gen_rand_uuid(unsigned char *uuid_bin)
 {
 	efi_guid_t id;
@@ -3291,6 +3313,8 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 			bRet = read_gpt(dev, master_gpt);
 			if (bRet) {
 				bRet = get_lba_from_gpt(master_gpt, argv[2], &lba, &lba_end);
+				if (bRet && !check_image_size(argv[3], (u32)(lba_end - lba + 1)))
+					return false;
 				if (bRet) {
 					if (is_sparse_image(argv[3]))
 						bSuccess = write_sparse_lba(dev, (u32)lba, (u32)(lba_end - lba + 1), argv[3]);
@@ -3314,6 +3338,8 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 				bRet = read_param(dev, param_buffer);
 				if (bRet) {
 					bRet = get_lba_from_param(param_buffer+8, argv[2], &part_offset, &part_size);
+					if (bRet && !check_image_size(argv[3], part_size))
+						return false;
 					if (bRet) {
 						if (is_sparse_image(argv[3]))
 							bSuccess = write_sparse_lba(dev, part_offset, part_size, argv[3]);
