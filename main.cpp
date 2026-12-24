@@ -28,7 +28,7 @@ CONFIG_ITEM_VECTOR g_ConfigItemVec;
 #define NORMAL_COLOR_ATTR  printf("%c[0m", 0x1B);
 extern UINT CRC_32(unsigned char* pData, UINT ulSize);
 extern unsigned short CRC_16(unsigned char* aData, UINT aSize);
-extern void P_RC4(unsigned char* buf, unsigned short len);
+extern void P_RC4(unsigned char* buf, unsigned int len);
 extern unsigned int crc32_le(unsigned int crc, unsigned char *p, unsigned int len);
 /*
 u8 test_gpt_head[] = {
@@ -1186,6 +1186,27 @@ static bool parseOut(FILE* file) {
 	return true;
 }
 
+static bool parseFlag(FILE* file) {
+	char name[MAX_LINE_LEN];
+	char value[MAX_LINE_LEN];
+	long pos = ftell(file);
+
+	while (SCANF_EAT(file) == 0 && fscanf(file, "%255[^[=\r\n]=%255[^ \t\r\n]", name, value) == 2) {
+		bool enabled = !strcasecmp(value, "true");
+		if (!strcmp(name, OPT_471_RC4_OFF)) {
+			gOpts.code471Rc4Off = enabled;
+		} else if (!strcmp(name, OPT_RC4_OFF)) {
+			gOpts.rc4Off = enabled;
+		} else {
+			printf("unsupported flag: %s\n", name);
+			return false;
+		}
+		printf("%s: %d\n", name, enabled);
+		pos = ftell(file);
+	}
+	return fseek(file, pos, SEEK_SET) == 0;
+}
+
 
 void printOpts(FILE* out) {
 	int i;
@@ -1216,6 +1237,8 @@ void printOpts(FILE* out) {
 	}
 
 	fprintf(out, SEC_OUT "\n" OPT_OUT_PATH "=%s\n", gOpts.outPath);
+	fprintf(out, SEC_FLAG "\n" OPT_471_RC4_OFF "=%s\n" OPT_RC4_OFF "=%s\n",
+			gOpts.code471Rc4Off ? "true" : "false", gOpts.rc4Off ? "true" : "false");
 }
 
 static bool parseOpts(void) {
@@ -1283,6 +1306,11 @@ static bool parseOpts(void) {
 			outOk = parseOut(file);
 			if (!outOk) {
 				printf("parseOut failed!\n");
+				goto end;
+			}
+		} else if (!strcmp(buf, SEC_FLAG)) {
+			if (!parseFlag(file)) {
+				printf("parseFlag failed!\n");
 				goto end;
 			}
 		} else if (buf[0] == '#') {
@@ -1449,7 +1477,8 @@ static bool writeFile(FILE* outFile, const char* path, bool fix) {
 		uint32_t tmp = size % ENTRY_ALIGN;
 		tmp = tmp ? (ENTRY_ALIGN - tmp): 0;
 		size +=tmp;
-		P_RC4(gBuf, size);
+		if (!gOpts.code471Rc4Off)
+			P_RC4(gBuf, size);
 	}
 
 	if (!fwrite(gBuf, size, 1, outFile))
@@ -1565,9 +1594,8 @@ static inline void getBoothdr(rk_boot_header* hdr) {
 	hdr->loaderNum = gOpts.loaderNum;
 	hdr->loaderOffset = hdr->code472Offset + gOpts.code472Num * hdr->code472Size;
 	hdr->loaderSize = sizeof(rk_boot_entry);
-#ifndef USE_P_RC4
-	hdr->rc4Flag = 1;
-#endif
+	hdr->rc4Flag = gOpts.rc4Off;
+	hdr->code471Rc4Off = gOpts.code471Rc4Off;
 }
 
 static inline uint32_t getCrc(const char* path) {
@@ -1688,7 +1716,7 @@ static inline void wide2str(const uint16_t* wide, char* str, int len)
 }
 
 static bool unpackEntry(rk_boot_entry* entry, const char* name,
-		FILE* inFile) {
+		FILE* inFile, bool code471Rc4Off) {
 	bool ret = false;
 	int size, i;
 	FILE* outFile = fopen(name, "wb+");
@@ -1704,9 +1732,9 @@ static bool unpackEntry(rk_boot_entry* entry, const char* name,
 			P_RC4(gBuf + i * SMALL_PACKET, SMALL_PACKET);
 		if (size % SMALL_PACKET)
 		{
-			P_RC4(gBuf + i * SMALL_PACKET, size - SMALL_PACKET * 512);
+			P_RC4(gBuf + i * SMALL_PACKET, size % SMALL_PACKET);
 		}
-	} else {
+	} else if (!code471Rc4Off) {
 		P_RC4(gBuf, size);
 	}
 	if (!fwrite(gBuf, size, 1, outFile))
@@ -1722,7 +1750,7 @@ bool unpackBoot(char* path) {
 	bool ret = false;
 	FILE* inFile = fopen(path, "rb");
 	int entryNum, i;
-	char name[MAX_NAME_LEN];
+	char name[MAX_NAME_LEN + 1] = {0};
 	rk_boot_entry* entrys;
 	if (!inFile) {
 		fprintf(stderr, "loader (%s) not found\n", path);
@@ -1749,7 +1777,7 @@ bool unpackBoot(char* path) {
 		printf("entry: t=%d, name=%s, off=%d, size=%d\n",
 				entrys[i].type, name, entrys[i].dataOffset,
 				entrys[i].dataSize);
-		if (!unpackEntry(entrys + i, name, inFile)) {
+		if (!unpackEntry(entrys + i, name, inFile, hdr.code471Rc4Off)) {
 			fprintf(stderr, "unpacking entry (%s) failed\n", name);
 			goto end;
 		}
