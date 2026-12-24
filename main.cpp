@@ -2811,7 +2811,7 @@ bool write_sparse_lba(STRUCT_RKDEVICE_DESC &dev, UINT uiBegin, UINT uiSize, char
 		iTotalWrite = 0;
 		curChunk = 0;
 		if (uiSize==(u32)-1)
-			uiSize = ALIGN(iFileSize, SECTOR_SIZE);
+			uiSize = BYTE2SECTOR(iFileSize);
 		bRet = erase_partition(pComm, uiBegin, uiSize);
 		if (!bRet) {
 			printf("%s failed, erase partition error\r\n", __func__);
@@ -3292,17 +3292,13 @@ bool handle_command(int argc, char* argv[], CRKScan *pScan, UINT uiSelectedLocat
 			if (bRet) {
 				bRet = get_lba_from_gpt(master_gpt, argv[2], &lba, &lba_end);
 				if (bRet) {
+					part_size = (lba_end == 0xFFFFFFFF) ? (u32)-1 : (u32)(lba_end - lba + 1);
 					if (is_sparse_image(argv[3]))
-						bSuccess = write_sparse_lba(dev, (u32)lba, (u32)(lba_end - lba + 1), argv[3]);
+						bSuccess = write_sparse_lba(dev, (u32)lba, part_size, argv[3]);
 					else {
 						bSuccess = true;
 						if (is_ubifs_image(argv[3]))
-						{
-							if (lba_end == 0xFFFFFFFF)
-								bSuccess = erase_ubi_block(dev, (u32)lba, (u32)lba_end);
-							else
-								bSuccess = erase_ubi_block(dev, (u32)lba, (u32)(lba_end - lba + 1));
-						}
+							bSuccess = erase_ubi_block(dev, (u32)lba, part_size);
 						if (bSuccess)
 							bSuccess = write_lba(dev, (u32)lba, argv[3]);
 						else
