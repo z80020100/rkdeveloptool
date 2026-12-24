@@ -1898,8 +1898,7 @@ bool upgrade_loader(STRUCT_RKDEVICE_DESC &dev, char *szLoader)
 			if (g_pLogObject) {
 				g_pLogObject->Record("ERROR: %s --> Get LoaderData Entry failed", __func__);
 			}
-			delete []loaderCodeBuffer;
-			return -4;
+			goto Exit_UpgradeLoader;
 		}
 
 		bRet = pBoot->GetEntryProperty(ENTRYLOADER, index, dwLoaderDataSize, dwDelay);
