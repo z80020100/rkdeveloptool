@@ -306,7 +306,8 @@ flash_one() {
 
         echo "Step 4: Write ${#MATCHED[@]} partition image(s)"
         local part
-        for part in "${MATCHED[@]}"; do
+        # bash 3.2 on macOS treats an empty array as unset under 'set -u'.
+        for part in ${MATCHED[@]+"${MATCHED[@]}"}; do
             set_status "Step 4/5: wlx $part"
             echo "Writing $part.img"
             if ! "$RKDEV" -l "$loc" wlx "$part" "$IMG_DIR/$part.img"; then
