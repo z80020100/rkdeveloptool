@@ -99,10 +99,16 @@ elif [ -f "$TARGET" ]; then
 
     TMP_DIR=$(mktemp -d)
     echo "Unpacking $TARGET ..."
-    "$IMG_UNPACK" "$TARGET" "$TMP_DIR/loader.bin" "$TMP_DIR/rkfw.img" 2>&1 >/dev/null |
-        sed '/^$/d' >&2
-    "$AFPTOOL" -unpack "$TMP_DIR/rkfw.img" "$TMP_DIR/unpacked" 2>&1 >/dev/null |
-        sed '/^$/d' >&2
+    if ! "$IMG_UNPACK" "$TARGET" "$TMP_DIR/loader.bin" "$TMP_DIR/rkfw.img" 2>&1 >/dev/null |
+        awk NF >&2; then
+        echo "Error: Failed to unpack $TARGET (img_unpack)" >&2
+        exit 1
+    fi
+    if ! "$AFPTOOL" -unpack "$TMP_DIR/rkfw.img" "$TMP_DIR/unpacked" 2>&1 >/dev/null |
+        awk NF >&2; then
+        echo "Error: Failed to unpack $TARGET (afptool)" >&2
+        exit 1
+    fi
     IMG_DIR="$TMP_DIR/unpacked/Image"
     if [ ! -d "$IMG_DIR" ]; then
         echo "Error: Unpack produced unexpected layout (no $IMG_DIR)" >&2
